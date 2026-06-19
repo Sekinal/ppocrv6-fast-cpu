@@ -17,3 +17,4 @@ build/
 *.png
 !examples/*.jpg
 !docs/*.png
+!docs/**/*.png

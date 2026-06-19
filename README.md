@@ -1,8 +1,10 @@
 # ⚡ ppocrv6-fast-cpu
 
-**Fast, lossless CPU inference for [PP-OCRv6](https://huggingface.co/PaddlePaddle) (text detection + recognition) — 2–4× faster than native PyTorch, with the *same output*.**
+**Fast, near-lossless CPU inference for [PP-OCRv6](https://huggingface.co/PaddlePaddle) (text detection + recognition) — 1.4× faster than native PyTorch in `exact`, up to 2.7× in `fast` (bf16).**
 
-No GPU. No accuracy loss in `exact` mode. Runs on commodity CPUs via [OpenVINO](https://github.com/openvinotoolkit/openvino). Plug-and-play: two commands and you're doing full-page OCR.
+No GPU. `exact` mode is **>99.6% character-identical** to native PyTorch (vs ~1.04–1.11× and no real speedup from plain ONNX Runtime). Runs on commodity CPUs via [OpenVINO](https://github.com/openvinotoolkit/openvino). Plug-and-play: two commands and you're doing full-page OCR.
+
+> 📊 **[Full statistical benchmark → BENCHMARK.md](BENCHMARK.md)** — 143 documents, two tiers × two modes, vs PyTorch / ONNX Runtime / RapidOCR, with 95% CIs and significance tests.
 
 ```bash
 uv sync
@@ -21,24 +23,57 @@ python -m ppocrv6_fast.visualize examples/sample.jpg --out result.png
 
 ## Results
 
-Measured on an **AMD Ryzen 7 8845HS (Zen 4, 8 cores, AVX-512-BF16)**, 8 threads, validated **text-for-text against native PP-OCRv6**.
+Measured on an **AMD Ryzen 7 8845HS (Zen 4, 8 cores, AVX-512-BF16)**, 8 threads, over a
+**143-document benchmark** (131 dense arXiv pages + 12 scene/multilingual images), validated
+against native PP-OCRv6. Full methodology, distributions, CIs and significance tests in
+**[BENCHMARK.md](BENCHMARK.md)**.
 
-### Per-stage speedup (vs native PyTorch on CPU)
+### Speed: same model, different CPU engine (median latency, speedup vs PyTorch)
 
-| Stage | Native (PyTorch) | `exact` (fp32) | `fast` (bf16) |
-|---|---|---|---|
-| **Detection** (model) | 529 ms | **268 ms · 2.0×** | **131 ms · 4.0×** |
-| **Recognition** (per text line) | 119 ms | **33 ms · 3.6×** | **19 ms · 6.3×** |
+| Engine | small tier | medium tier |
+|---|---|---|
+| PyTorch (transformers) | 2038 ms · 1.00× | 7385 ms · 1.00× |
+| ONNX Runtime (CPU) | 1965 ms · 1.04× | 6675 ms · 1.11× |
+| **OpenVINO `exact`** (fp32) | **1458 ms · 1.40×** | **5126 ms · 1.44×** |
+| **OpenVINO `fast`** (bf16) | **1026 ms · 1.99×** | **2779 ms · 2.66×** |
 
-### Full-page OCR (dense document, 11 text lines)
+![Engine comparison](docs/benchmark/05_engine_comparison.png)
 
-| Config | Detection | Recognition | **Total** | Speedup | Accuracy vs native |
-|---|---|---|---|---|---|
-| Native (PyTorch) | ~600 ms | ~1300 ms | **~2000 ms** | 1× | — |
-| **`exact`** (fp32) | ~280 ms | ~700 ms | **~980 ms** | **~2.0×** | **100% text-identical** |
-| **`fast`** (bf16) | ~150 ms | ~330 ms | **~460 ms** | **~4.3×** | identical boxes; rare 1-char diffs on stylized/CJK glyphs |
+Plain ONNX Runtime barely beats PyTorch on CPU — **OpenVINO's AVX-512 kernels are the actual win**. bf16 (`fast`) helps the medium tier most (2.7×).
 
-> Lighter pages (few text lines) hit **~7×** because recognition (the dominant cost) scales with line count.
+### Accuracy: how lossless is `exact`?
+
+| Tier · mode | Mean CER vs native | Whole-page exact-match |
+|---|---|---|
+| small · exact  | **0.095%** | 37% |
+| medium · exact | **0.356%** | 59% |
+| small · fast   | 0.53% | 27% |
+| medium · fast  | 0.54% | 38% |
+
+`exact` is **>99.6% character-identical** to native (OpenVINO fp32 is in fact *bit-identical*
+to PyTorch on identical input — 34/34 docs). The sub-0.4% residual comes from the
+width-bucketing speed optimization, not the engine; whole-page exact-match looks low only
+because a single flipped char on a 50-line page fails the *entire* page. See
+[BENCHMARK.md §2](BENCHMARK.md#2-accuracy-how-lossless-is-it-really).
+
+> **Latency depends on text density, not page count.** These dense research-paper pages
+> average ~50 text lines; on sparse pages the same `medium · exact` runs in ~450 ms. Plan by
+> characters-per-page. ([latency-vs-density](docs/benchmark/02_latency_vs_density.png))
+
+### Benchmark corpus (dataset citation)
+
+The 143-document corpus is built from **open, reproducible sources**:
+
+- **131 dense pages** rendered at 150 DPI from **10 open-access arXiv papers** (compression /
+  large-kernel / OCR literature): [1412.6553](https://arxiv.org/abs/1412.6553),
+  [1511.06530](https://arxiv.org/abs/1511.06530), [1710.09282](https://arxiv.org/abs/1710.09282),
+  [2002.00552](https://arxiv.org/abs/2002.00552), [2101.09671](https://arxiv.org/abs/2101.09671),
+  [2401.12736](https://arxiv.org/abs/2401.12736), [2403.07589](https://arxiv.org/abs/2403.07589),
+  [2411.15858](https://arxiv.org/abs/2411.15858), [2510.14528](https://arxiv.org/abs/2510.14528),
+  [2606.13108](https://arxiv.org/abs/2606.13108) (PP-OCRv6). Titles in [BENCHMARK.md](BENCHMARK.md#benchmark-corpus-143-documents).
+- **12 scene / multilingual sample images** for detection stress on non-document layouts.
+
+Accuracy is measured vs native PP-OCRv6 (faithful-reproduction), not human ground truth.
 
 ### How it compares to hosted OCR (why self-host)
 
@@ -48,7 +83,7 @@ Measured on an **AMD Ryzen 7 8845HS (Zen 4, 8 cores, AVX-512-BF16)**, 8 threads,
 | Data leaves your network | **no** | yes (cloud API) | yes (cloud API) |
 | On-prem / air-gapped | **yes** | no | no |
 | GPU required | **no** | n/a | n/a |
-| Throughput | ~3 pages/s per 8-core box, scales linearly w/ cores | API limits | API limits |
+| Throughput | density-dependent (≈0.2–3 pages/s per 8-core box; dense pages slower), scales ~linearly w/ cores | API limits | API limits |
 
 Self-hosting wins on **cost at volume, privacy/sovereignty, and on-prem** — at the price of running it yourself.
 
@@ -98,8 +133,8 @@ Key optimizations:
 
 | Mode | Precision | Accuracy | Use when |
 |---|---|---|---|
-| `exact` | fp32 | **100% text-identical to native** | you need guaranteed parity |
-| `fast` | bf16 | identical boxes; ~99%+ char-identical (rare misses on the *hardest* glyphs — stylized fonts, some CJK punctuation) | latency/cost matters and tiny CER is acceptable |
+| `exact` | fp32 | **>99.6% char-identical to native** (0.09–0.36% CER). The OpenVINO engine is bit-identical to PyTorch; the residual is the width-bucketing speed knob. For true bit-parity, disable bucketing (slower). | you want the most accurate fast path |
+| `fast` | bf16 | identical boxes; ~99.5% char-identical (rare misses on the *hardest* glyphs — stylized fonts, some CJK punctuation) | latency/cost matters and tiny CER is acceptable |
 
 ## CPU compatibility
 
@@ -120,7 +155,7 @@ python -m ppocrv6_fast.benchmark your_pages/*.jpg
 ## Caveats (honest)
 
 - Numbers above are on Zen 4; **absolute latency depends on your CPU** (cores, AVX-512-BF16, memory bandwidth).
-- `fast`/bf16 is **near-lossless, not bit-lossless** — it can flip ~1 character on the hardest glyphs. Use `exact` if you need guaranteed parity.
+- Both modes are **near-lossless, not bit-lossless** by default: `exact` is >99.6% char-identical (residual from width-bucketing), `fast`/bf16 ~99.5%. OpenVINO fp32 itself is bit-identical to PyTorch — for guaranteed parity, run recognition at natural width (no bucketing; slower). See [BENCHMARK.md](BENCHMARK.md).
 - This wraps the **public** PP-OCRv6 model (Apache-2.0). It does not include a custom-trained model — the speed comes from the inference path, not a new model.
 
 ## About PP-OCRv6 (the model this accelerates)
