@@ -1,35 +1,40 @@
-"""Shared config + the HuggingFace image processors (preprocess + post-process),
-reused verbatim from PP-OCRv6 so the pipeline is identical to native apart from the
-core conv math running on OpenVINO."""
+"""Shared config: model tiers, ONNX paths, and the HuggingFace image processors
+(reused verbatim from PP-OCRv6 so pre/post-processing is identical to native)."""
 import os
 
-DET_ID = os.environ.get("PPOCR_DET_ID", "PaddlePaddle/PP-OCRv6_medium_det_safetensors")
-REC_ID = os.environ.get("PPOCR_REC_ID", "PaddlePaddle/PP-OCRv6_medium_rec_safetensors")
+# PP-OCRv6 tiers (detection + recognition HF repos)
+TIERS = {
+    "small":  ("PaddlePaddle/PP-OCRv6_small_det_safetensors",  "PaddlePaddle/PP-OCRv6_small_rec_safetensors"),
+    "medium": ("PaddlePaddle/PP-OCRv6_medium_det_safetensors", "PaddlePaddle/PP-OCRv6_medium_rec_safetensors"),
+}
+DEFAULT_TIER = os.environ.get("PPOCR_TIER", "medium")
 
 MODELS_DIR = os.environ.get("PPOCR_MODELS_DIR",
                             os.path.join(os.path.dirname(os.path.dirname(__file__)), "models"))
-DET_ONNX = os.path.join(MODELS_DIR, "ppocrv6_det.onnx")
-REC_ONNX = os.path.join(MODELS_DIR, "ppocrv6_rec.onnx")
 
-# detector pre/post defaults (from PP-OCRv6_medium_det inference.yml)
+# detector pre/post defaults (from PP-OCRv6 inference.yml)
 LIMIT_SIDE_LEN, LIMIT_TYPE, MAX_SIDE_LIMIT = 960, "max", 4000
 THRESH, BOX_THRESH, UNCLIP_RATIO = 0.2, 0.45, 1.4
 
-_det_ip = None
-_rec_ip = None
+
+def model_ids(tier):
+    if tier not in TIERS:
+        raise ValueError(f"unknown tier {tier!r}; choose from {list(TIERS)}")
+    det, rec = TIERS[tier]
+    # optional override for custom / fine-tuned models
+    return os.environ.get("PPOCR_DET_ID", det), os.environ.get("PPOCR_REC_ID", rec)
 
 
-def det_processor():
-    global _det_ip
-    if _det_ip is None:
+def onnx_paths(tier):
+    d = os.path.join(MODELS_DIR, tier)
+    return os.path.join(d, "det.onnx"), os.path.join(d, "rec.onnx")
+
+
+_proc_cache = {}
+
+
+def processor(model_id):
+    if model_id not in _proc_cache:
         from transformers import AutoImageProcessor
-        _det_ip = AutoImageProcessor.from_pretrained(DET_ID)
-    return _det_ip
-
-
-def rec_processor():
-    global _rec_ip
-    if _rec_ip is None:
-        from transformers import AutoImageProcessor
-        _rec_ip = AutoImageProcessor.from_pretrained(REC_ID)
-    return _rec_ip
+        _proc_cache[model_id] = AutoImageProcessor.from_pretrained(model_id)
+    return _proc_cache[model_id]

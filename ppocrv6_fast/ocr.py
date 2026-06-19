@@ -8,11 +8,12 @@ from .pipeline import OCR
 def main():
     ap = argparse.ArgumentParser(description="PP-OCRv6 fast CPU OCR")
     ap.add_argument("image")
+    ap.add_argument("--tier", choices=["small","medium"], default="medium")
     ap.add_argument("--mode", choices=["exact", "fast"], default="exact")
     ap.add_argument("--threads", type=int, default=None)
     args = ap.parse_args()
 
-    ocr = OCR(mode=args.mode, threads=args.threads)
+    ocr = OCR(tier=args.tier, mode=args.mode, threads=args.threads)
     ocr(args.image)  # warm
     t0 = time.perf_counter()
     results = ocr(args.image)

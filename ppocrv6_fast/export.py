@@ -1,13 +1,14 @@
-"""Download PP-OCRv6 det+rec from HuggingFace and export optimized ONNX:
-  - detector: structural reparameterization (lossless) -> dynamic H/W ONNX
-  - recognizer: dynamic-WIDTH ONNX (so each crop runs at its natural width)
-Run once: `python -m ppocrv6_fast.export`
+"""Download a PP-OCRv6 tier from HuggingFace and export optimized ONNX:
+  - detector:   reparameterization (lossless; no-op for tiers without IntraclassBlocks) -> dynamic H/W
+  - recognizer: dynamic-WIDTH ONNX (each crop runs at its natural width)
+Run: `python -m ppocrv6_fast.export --tier medium`  (or small)
 """
+import argparse
 import os
 
 import torch
 
-from .common import DET_ID, REC_ID, MODELS_DIR, DET_ONNX, REC_ONNX
+from .common import model_ids, onnx_paths, DEFAULT_TIER
 from .reparam import reparameterize
 
 
@@ -28,45 +29,41 @@ def _slim(path):
         print(f"  (onnxslim skipped: {e})")
 
 
-def export_detector():
-    from transformers import AutoModelForObjectDetection
-    print(f"[det] loading {DET_ID} ...")
-    m = AutoModelForObjectDetection.from_pretrained(DET_ID).eval()
-    m = reparameterize(m)  # lossless conv fusion
-    wrap = _Wrap(m).eval()
-    print("[det] exporting ONNX (dynamic H/W) ...")
+def export_tier(tier):
+    from transformers import AutoModelForObjectDetection, AutoModelForTextRecognition
+    det_id, rec_id = model_ids(tier)
+    det_onnx, rec_onnx = onnx_paths(tier)
+    os.makedirs(os.path.dirname(det_onnx), exist_ok=True)
+
+    print(f"[{tier}/det] loading {det_id} ...")
+    det = reparameterize(AutoModelForObjectDetection.from_pretrained(det_id).eval())
     with torch.inference_mode():
         torch.onnx.export(
-            wrap, (torch.randn(1, 3, 960, 608),), DET_ONNX,
+            _Wrap(det).eval(), (torch.randn(1, 3, 960, 608),), det_onnx,
             input_names=["pixel_values"], output_names=["prob"],
-            dynamic_axes={"pixel_values": {0: "N", 2: "H", 3: "W"},
-                          "prob": {0: "N", 2: "H", 3: "W"}},
+            dynamic_axes={"pixel_values": {0: "N", 2: "H", 3: "W"}, "prob": {0: "N", 2: "H", 3: "W"}},
             opset_version=17, do_constant_folding=True)
-    _slim(DET_ONNX)
-    print(f"[det] -> {DET_ONNX}")
+    _slim(det_onnx)
+    print(f"[{tier}/det] -> {det_onnx}")
 
-
-def export_recognizer():
-    from transformers import AutoModelForTextRecognition
-    print(f"[rec] loading {REC_ID} ...")
-    m = AutoModelForTextRecognition.from_pretrained(REC_ID).eval()
-    wrap = _Wrap(m).eval()
-    print("[rec] exporting ONNX (dynamic width) ...")
+    print(f"[{tier}/rec] loading {rec_id} ...")
+    rec = AutoModelForTextRecognition.from_pretrained(rec_id).eval()
     with torch.inference_mode():
         torch.onnx.export(
-            wrap, (torch.randn(1, 3, 48, 320),), REC_ONNX,
+            _Wrap(rec).eval(), (torch.randn(1, 3, 48, 320),), rec_onnx,
             input_names=["pixel_values"], output_names=["logits"],
             dynamic_axes={"pixel_values": {0: "N", 3: "W"}, "logits": {0: "N", 1: "T"}},
             opset_version=17, do_constant_folding=True)
-    _slim(REC_ONNX)
-    print(f"[rec] -> {REC_ONNX}")
+    _slim(rec_onnx)
+    print(f"[{tier}/rec] -> {rec_onnx}")
 
 
 def main():
-    os.makedirs(MODELS_DIR, exist_ok=True)
-    export_detector()
-    export_recognizer()
-    print("Done. Run:  python -m ppocrv6_fast.ocr <image>")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tier", choices=["small", "medium"], default=DEFAULT_TIER)
+    args = ap.parse_args()
+    export_tier(args.tier)
+    print(f"Done. Run:  python -m ppocrv6_fast.ocr <image> --tier {args.tier}")
 
 
 if __name__ == "__main__":

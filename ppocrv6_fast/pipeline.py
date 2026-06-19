@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 import openvino as ov
 
-from .common import (det_processor, rec_processor, DET_ONNX, REC_ONNX,
+from .common import (processor, model_ids, onnx_paths, DEFAULT_TIER,
                      LIMIT_SIDE_LEN, LIMIT_TYPE, MAX_SIDE_LIMIT, THRESH, BOX_THRESH, UNCLIP_RATIO)
 
 _REC_WMULT = 64
@@ -38,22 +38,26 @@ def crop_box(img_bgr, box):
 
 
 class OCR:
-    def __init__(self, mode="exact", threads=None):
+    def __init__(self, tier=DEFAULT_TIER, mode="exact", threads=None):
         assert mode in ("exact", "fast")
         prec = "f32" if mode == "exact" else "bf16"
         if threads is None:
             threads = os.cpu_count() // 2 or 1  # physical cores
-        if not (os.path.exists(DET_ONNX) and os.path.exists(REC_ONNX)):
-            raise FileNotFoundError("ONNX models not found. Run:  python -m ppocrv6_fast.export")
+        det_id, rec_id = model_ids(tier)
+        det_onnx, rec_onnx = onnx_paths(tier)
+        if not (os.path.exists(det_onnx) and os.path.exists(rec_onnx)):
+            raise FileNotFoundError(
+                f"ONNX models for tier '{tier}' not found. Run:  python -m ppocrv6_fast.export --tier {tier}")
         core = ov.Core()
         cfg = {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_NUM_THREADS": threads,
                "INFERENCE_PRECISION_HINT": prec}
-        self._det = core.compile_model(core.read_model(DET_ONNX), "CPU", cfg)
+        self._det = core.compile_model(core.read_model(det_onnx), "CPU", cfg)
         self._det_o = self._det.outputs[0]
-        self._rec = core.compile_model(core.read_model(REC_ONNX), "CPU", cfg)
+        self._rec = core.compile_model(core.read_model(rec_onnx), "CPU", cfg)
         self._rec_o = self._rec.outputs[0]
-        self._det_ip = det_processor()
-        self._rec_ip = rec_processor()
+        self._det_ip = processor(det_id)
+        self._rec_ip = processor(rec_id)
+        self.tier = tier
         self.mode = mode
         self.threads = threads
 

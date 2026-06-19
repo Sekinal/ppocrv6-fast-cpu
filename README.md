@@ -11,6 +11,8 @@ python -m ppocrv6_fast.ocr examples/sample.jpg      # full OCR (detect + recogni
 python -m ppocrv6_fast.visualize examples/sample.jpg --out result.png
 ```
 
+> **Two model tiers, first-class.** Add `--tier small` to any command for the lightweight tier (~5× faster, near-identical on clean documents); `--tier medium` (default) is the most accurate. Export builds whichever tier you ask for: `python -m ppocrv6_fast.export --tier small`. See [BENCHMARK.md](BENCHMARK.md) for the full statistical comparison.
+
 ![PP-OCRv6 fast CPU OCR — detected text lines + recognition](docs/demo.png)
 
 *Full-page OCR on a CPU: detection boxes + recognized text, produced by `ppocrv6_fast.visualize` on the bundled `examples/sample.jpg`.*
@@ -64,16 +66,17 @@ uv sync            # or: pip install -e .  (Torch CPU wheels: see pyproject)
 
 **CLI**
 ```bash
-python -m ppocrv6_fast.export                       # one-time: build ONNX
-python -m ppocrv6_fast.ocr page.jpg --mode exact    # exact (lossless) | fast (bf16)
-python -m ppocrv6_fast.benchmark page.jpg           # reproduce the speed numbers
+python -m ppocrv6_fast.export                          # one-time: build ONNX (medium); add --tier small for the small tier
+python -m ppocrv6_fast.ocr page.jpg --mode exact       # exact (lossless) | fast (bf16)
+python -m ppocrv6_fast.ocr page.jpg --tier small       # lightweight tier (~5× faster)
+python -m ppocrv6_fast.benchmark page.jpg              # reproduce the speed numbers
 ```
 
 **Python**
 ```python
 from ppocrv6_fast import OCR
 
-ocr = OCR(mode="exact")            # or "fast"
+ocr = OCR(tier="medium", mode="exact")   # tier: "small" | "medium"   mode: "exact" | "fast"
 for r in ocr("page.jpg"):
     print(r["text"], r["score"], r["box"])
 ```
@@ -134,7 +137,7 @@ This repo runs the official **[PP-OCRv6](https://huggingface.co/PaddlePaddle)** 
 | **Paper** | *[PP-OCRv6: From 1.5M to 34.5M Parameters, Surpassing Billion-Scale VLMs on OCR Tasks](https://arxiv.org/abs/2606.13108)* (arXiv 2606.13108) |
 | **License** | Apache-2.0 |
 
-> Default models here are the **`medium`** tier. PP-OCRv6 also ships `small`/`tiny` tiers — point `PPOCR_DET_ID` / `PPOCR_REC_ID` at those for even faster (lower-accuracy) inference.
+> Default models here are the **`medium`** tier. The **`small`** tier (det 2.46M / rec 5.28M params) is a first-class option via `--tier small` — ~5× faster and near-identical on clean documents (see [BENCHMARK.md](BENCHMARK.md)). The lossless `exact`-mode optimizations apply to both tiers.
 
 ## License & credits
 
