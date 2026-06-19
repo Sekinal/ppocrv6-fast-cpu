@@ -58,7 +58,12 @@ class FusedIntraclassBlock(nn.Module):
 
 @torch.no_grad()
 def reparameterize(model):
-    blocks = model.model.neck.intraclass_blocks
+    """Fuse RepLKFPN IntraclassBlocks (medium tier). No-op for tiers without them
+    (e.g. small/tiny use a simpler neck) — OpenVINO still folds Conv+BN."""
+    neck = model.model.neck
+    blocks = getattr(neck, "intraclass_blocks", None)
+    if blocks is None:
+        return model.eval()
     for i in range(len(blocks)):
         blocks[i] = FusedIntraclassBlock(blocks[i].eval())
     return model.eval()
