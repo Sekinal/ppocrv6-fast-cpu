@@ -1,0 +1,38 @@
+[project]
+name = "ppocrv6-fast-cpu"
+version = "0.1.0"
+description = "Fast CPU inference for PP-OCRv6 (detection + recognition) via OpenVINO — 3–7x over native PyTorch, lossless."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "torch>=2.2",
+    "torchvision",
+    "transformers>=5.12",
+    "openvino>=2024.4",
+    "onnx",
+    "onnxslim",
+    "onnxscript",
+    "opencv-python-headless",
+    "shapely",
+    "pyclipper",
+    "numpy",
+    "pillow",
+    "huggingface-hub",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ppocrv6_fast"]
