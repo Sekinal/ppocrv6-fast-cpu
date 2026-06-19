@@ -6,9 +6,14 @@ No GPU. No accuracy loss in `exact` mode. Runs on commodity CPUs via [OpenVINO](
 
 ```bash
 uv sync
-python -m ppocrv6_fast.export              # downloads PP-OCRv6 + builds optimized ONNX (once)
-python -m ppocrv6_fast.ocr page.jpg        # full OCR (detect + recognize)
+python -m ppocrv6_fast.export                       # downloads PP-OCRv6 + builds optimized ONNX (once)
+python -m ppocrv6_fast.ocr examples/sample.jpg      # full OCR (detect + recognize)
+python -m ppocrv6_fast.visualize examples/sample.jpg --out result.png
 ```
+
+![PP-OCRv6 fast CPU OCR — detected text lines + recognition](docs/demo.png)
+
+*Full-page OCR on a CPU: detection boxes + recognized text, produced by `ppocrv6_fast.visualize` on the bundled `examples/sample.jpg`.*
 
 ---
 
@@ -115,6 +120,22 @@ python -m ppocrv6_fast.benchmark your_pages/*.jpg
 - `fast`/bf16 is **near-lossless, not bit-lossless** — it can flip ~1 character on the hardest glyphs. Use `exact` if you need guaranteed parity.
 - This wraps the **public** PP-OCRv6 model (Apache-2.0). It does not include a custom-trained model — the speed comes from the inference path, not a new model.
 
+## About PP-OCRv6 (the model this accelerates)
+
+This repo runs the official **[PP-OCRv6](https://huggingface.co/PaddlePaddle)** models unchanged — it only optimizes *how* they execute on CPU. Details from the model cards ([detection](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_safetensors), [recognition](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_safetensors)):
+
+| | PP-OCRv6 (medium) |
+|---|---|
+| **Detection** | LCNetV4 backbone + RepLKFPN neck · 15.5M params |
+| **Recognition** | SVTR-based CTC head |
+| **Languages** | **48** — incl. Chinese, English, Japanese, Traditional Chinese, ancient text; handwritten + printed |
+| **Text types** | printed, handwritten, rotated, curved, artistic, emoji, dot-matrix / industrial |
+| **Accuracy** | 86.2% detection Hmean, 83.2% recognition accuracy (medium tier; +4.6% / +5.1% over PP-OCRv5_server) |
+| **Paper** | *[PP-OCRv6: From 1.5M to 34.5M Parameters, Surpassing Billion-Scale VLMs on OCR Tasks](https://arxiv.org/abs/2606.13108)* (arXiv 2606.13108) |
+| **License** | Apache-2.0 |
+
+> Default models here are the **`medium`** tier. PP-OCRv6 also ships `small`/`tiny` tiers — point `PPOCR_DET_ID` / `PPOCR_REC_ID` at those for even faster (lower-accuracy) inference.
+
 ## License & credits
 
-Apache-2.0. Built on **[PaddleOCR / PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR)** (Apache-2.0) and **[OpenVINO](https://github.com/openvinotoolkit/openvino)**. This repo is an independent, optimized CPU inference path — not affiliated with PaddlePaddle.
+Apache-2.0. Built on **[PaddleOCR / PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR)** by the PaddlePaddle team (Apache-2.0) and **[OpenVINO](https://github.com/openvinotoolkit/openvino)**. This repo is an independent, optimized CPU inference path — not affiliated with PaddlePaddle. The bundled `examples/sample.jpg` is from the PaddleOCR repository (Apache-2.0).

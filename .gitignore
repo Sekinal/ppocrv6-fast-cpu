@@ -11,9 +11,9 @@ __pycache__/
 dist/
 build/
 
-# local images
-images/
+# images: ignore local test images, but keep the bundled sample + demo
 *.jpg
 *.jpeg
 *.png
+!examples/*.jpg
 !docs/*.png
